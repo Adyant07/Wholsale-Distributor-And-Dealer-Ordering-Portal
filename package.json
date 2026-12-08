@@ -1,0 +1,17 @@
+{
+  "name": "crownline-watch-wholesale-portal",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "predev": "npm --prefix frontend install",
+    "dev": "npm --prefix frontend run dev",
+    "dev:web": "npm --prefix frontend run dev",
+    "dev:api": "powershell -NoProfile -ExecutionPolicy Bypass -File backend/run.ps1",
+    "dev:full": "concurrently --names WEB,API --prefix-colors cyan,green \"npm --prefix frontend run dev\" \"powershell -NoProfile -ExecutionPolicy Bypass -File backend/run.ps1\"",
+    "build": "npm --prefix frontend run build",
+    "preview": "npm --prefix frontend run preview"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}

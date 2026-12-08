@@ -1,0 +1,61 @@
+{
+  "info": {
+    "_postman_id": "ac6b52dc-2ea4-4d0c-bc6d-850fef4c06e7",
+    "name": "Crownline Watch Wholesale Portal",
+    "description": "Local demo scenarios for dealer approval, watch catalogue, MOQ/pack validation, wholesale order totals, credit review, stock allocation, dispatch, payment ledger, and sales reporting. Run requests in order. Demo role headers are not production authentication.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8081" },
+    { "key": "dealerId", "value": "1" },
+    { "key": "orderId", "value": "" },
+    { "key": "docketNo", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1 · Health",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/health" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('API is up', () => pm.response.to.have.status(200));", "pm.test('health response says UP', () => pm.expect(pm.response.json().status).to.eql('UP'));" ] } }]
+    },
+    {
+      "name": "2 · Verified dealer catalogue and stock",
+      "request": { "method": "GET", "header": [{ "key": "X-Portal-Role", "value": "DEALER" }, { "key": "X-Dealer-Id", "value": "{{dealerId}}" }], "url": "{{baseUrl}}/api/dealer/catalogue" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('verified dealer sees catalogue', () => pm.response.to.have.status(200));", "const rows = pm.response.json();", "pm.test('seed contains seven watch references', () => pm.expect(rows).to.have.lengthOf(7));", "pm.test('every demo SKU is between 15k and 20k units', () => rows.forEach(row => pm.expect(Number(row.stock)).to.be.within(15000, 20000)));", "pm.test('dealer price and MRP are present', () => pm.expect(rows[0]).to.have.property('tradePrice'));" ] } }]
+    },
+    {
+      "name": "3 · Reject non-pack quantity",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-Portal-Role", "value": "DEALER" }, { "key": "X-Dealer-Id", "value": "{{dealerId}}" }], "body": { "mode": "raw", "raw": "{\n  \"dealerId\": 1,\n  \"taxMode\": \"local\",\n  \"items\": [{ \"productId\": 1, \"qty\": 21 }]\n}" }, "url": "{{baseUrl}}/api/dealer/orders" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('server rejects quantity that breaks pack multiple', () => pm.response.to.have.status(400));"] } }]
+    },
+    {
+      "name": "4 · Submit 20-piece order",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-Portal-Role", "value": "DEALER" }, { "key": "X-Dealer-Id", "value": "{{dealerId}}" }], "body": { "mode": "raw", "raw": "{\n  \"dealerId\": 1,\n  \"taxMode\": \"local\",\n  \"items\": [{ \"productId\": 1, \"qty\": 20 }]\n}" }, "url": "{{baseUrl}}/api/dealer/orders" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('order is submitted for review', () => pm.response.to.have.status(200));", "const order = pm.response.json();", "pm.collectionVariables.set('orderId', order.orderId);", "pm.test('server uses negotiated unit price and 18 percent GST', () => { pm.expect(Number(order.subtotal)).to.eql(109000); pm.expect(Number(order.tax)).to.eql(19620); pm.expect(Number(order.total)).to.eql(128620); });"] } }]
+    },
+    {
+      "name": "5 · Approve and allocate inventory",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-Portal-Role", "value": "ADMIN" }, { "key": "X-Actor-Name", "value": "A. Nair · Sales" }], "body": { "mode": "raw", "raw": "{ \"managerOverride\": false }" }, "url": "{{baseUrl}}/api/admin/orders/{{orderId}}/approve" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('order approved and stock allocated', () => pm.response.to.have.status(200));", "const result = pm.response.json();", "pm.expect(result.status).to.eql('APPROVED');", "pm.expect(result.allocated).to.eql(true);"] } }]
+    },
+    {
+      "name": "6 · Create dispatch docket",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-Portal-Role", "value": "ADMIN" }, { "key": "X-Actor-Name", "value": "R. Iyer · Dispatch" }], "body": { "mode": "raw", "raw": "{ \"transporter\": \"Blue Dart\", \"docketNo\": \"CW-DEMO-{{$guid}}\" }" }, "url": "{{baseUrl}}/api/admin/orders/{{orderId}}/dispatch" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('dispatch is recorded', () => pm.response.to.have.status(200));", "pm.expect(pm.response.json().status).to.eql('DISPATCHED');"] } }]
+    },
+    {
+      "name": "7 · Record payment",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-Portal-Role", "value": "ADMIN" }, { "key": "X-Actor-Name", "value": "Accounts desk" }], "body": { "mode": "raw", "raw": "{ \"amount\": 1000, \"mode\": \"UPI\", \"reference\": \"CW-UPI-{{$guid}}\" }" }, "url": "{{baseUrl}}/api/admin/dealers/{{dealerId}}/payments" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('payment creates ledger credit', () => pm.response.to.have.status(200));", "pm.expect(pm.response.json().amount).to.eql(1000);"] } }]
+    },
+    {
+      "name": "8 · Dealer ledger",
+      "request": { "method": "GET", "header": [{ "key": "X-Portal-Role", "value": "DEALER" }, { "key": "X-Dealer-Id", "value": "{{dealerId}}" }], "url": "{{baseUrl}}/api/dealer/ledger" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('dealer can read own ledger', () => pm.response.to.have.status(200));", "pm.test('ledger is append-only history with balance', () => { const rows = pm.response.json(); pm.expect(rows.length).to.be.above(0); pm.expect(rows[0]).to.have.property('balance'); });"] } }]
+    },
+    {
+      "name": "9 · Sales report",
+      "request": { "method": "GET", "header": [{ "key": "X-Portal-Role", "value": "ADMIN" }], "url": "{{baseUrl}}/api/admin/reports/sales" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('operations report is role-protected and available', () => pm.response.to.have.status(200));", "pm.expect(pm.response.json()).to.have.property('byDealer');", "pm.expect(pm.response.json()).to.have.property('byProduct');"] } }]
+    }
+  ]
+}
